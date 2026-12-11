@@ -93,6 +93,7 @@ ul{padding-left:1.1em;margin:0}li{margin:4px 0}
       <li>A small craft advisory on that zone's forecast means no-go (caution for Tomales, which is graded off the open-coast forecast).</li>
       <li>Wind is the NWS zone forecast's upper value; the point model can add at most 3 kt and sets timing within the day.</li>
       <li>Tap a grade for the rule-by-rule check and the hour-by-hour numbers.</li>
+      <li>Inside the bays there is no wave forecast, so chop is estimated from the wind and how far it blows over open water from that direction (fetch). The estimate leaves out the ebb, which steepens it.</li>
       <li>Wind against the ebb steepens chop; a following sea on an ebb drops a grade (this hull surfs).</li>
       <li>Bands are starting values. Log each trip with how it felt (1 flat – 5 scared) to tune them.</li>
     </ul></div>
@@ -151,9 +152,10 @@ if (!D) {
     const cn = [...new Set(H.flatMap(h => Object.keys(h.cur || {})))];
     const sea = H.some(h => h.seas != null || h.swell != null);
     const tid = H.some(h => h.tide != null);
+    const chp = H.some(h => h.chop != null);
     const cv = v => v == null ? '–' : (v < 0 ? 'ebb ' : 'fl ') + Math.abs(v).toFixed(1);
-    const hh = H.length ? `<div class="scroll"><table class="hr"><thead><tr><th>Hour</th><th>Wind</th><th>NWS</th><th>Model</th><th>Gust</th>${cn.map(n => `<th>${esc(n.split(' (')[0])}</th>`).join('')}${tid ? '<th>Tide</th>' : ''}${sea ? '<th>Seas</th><th>Swell</th><th>Chop</th>' : ''}</tr></thead><tbody>` +
-      H.map(h => `<tr class="r${h.rank}"><td>${esc(h.t)}</td><td><b style="font-size:14px">${esc(h.dir || '')} ${f1(h.kt)}</b></td><td>${esc(h.nws || '–')}</td><td>${f1(h.model)}</td><td>${f1(h.gust)}</td>${cn.map(n => `<td>${cv((h.cur || {})[n])}</td>`).join('')}${tid ? `<td>${f1(h.tide)}</td>` : ''}${sea ? `<td>${f1(h.seas)}</td><td>${f1(h.swell)}${h.swp ? ' @' + h.swp + 's' : ''}</td><td>${f1(h.ww)}</td>` : ''}</tr>`).join('') +
+    const hh = H.length ? `<div class="scroll"><table class="hr"><thead><tr><th>Hour</th><th>Wind</th><th>NWS</th><th>Model</th><th>Gust</th>${cn.map(n => `<th>${esc(n.split(' (')[0])}</th>`).join('')}${tid ? '<th>Tide</th>' : ''}${sea ? '<th>Seas</th><th>Swell</th><th>Chop</th>' : ''}${chp ? '<th>Chop est.</th>' : ''}</tr></thead><tbody>` +
+      H.map(h => `<tr class="r${h.rank}"><td>${esc(h.t)}</td><td><b style="font-size:14px">${esc(h.dir || '')} ${f1(h.kt)}</b></td><td>${esc(h.nws || '–')}</td><td>${f1(h.model)}</td><td>${f1(h.gust)}</td>${cn.map(n => `<td>${cv((h.cur || {})[n])}</td>`).join('')}${tid ? `<td>${f1(h.tide)}</td>` : ''}${sea ? `<td>${f1(h.seas)}</td><td>${f1(h.swell)}${h.swp ? ' @' + h.swp + 's' : ''}</td><td>${f1(h.ww)}</td>` : ''}${chp ? `<td>${f1(h.chop)}${h.chop_s ? ' @' + h.chop_s + 's' : ''}</td>` : ''}</tr>`).join('') +
       `</tbody></table></div>` : '';
     const ctx = [['Current', c.current], ['Tide here', (d.tides_by_zone || {})[zid]]].filter(r => r[1]);
     box.innerHTML = `<b>${esc(z.name)} · ${p} · ${short(c.grade || 'UNCHECKED')}</b>` +

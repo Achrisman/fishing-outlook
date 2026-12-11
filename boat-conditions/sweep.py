@@ -789,6 +789,40 @@ def hour_wind(rec, cfg):
     return {"kt": gov[0], "dir": gov[1], "src": gov[2], "kind": gov[3], "west_kt": west}
 
 
+SECTORS8 = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+def chop_est(kt, fetch_km, depth_m=None):
+    """Fetch-limited wind-wave estimate (SMB / SPM 1977). Returns (Hs ft, period s).
+    Deep water: gH/U^2 = 0.283 tanh(0.00565 (gF/U^2)^0.5); with depth the shallow-water form."""
+    if kt is None or kt <= 0 or not fetch_km:
+        return 0.0, 0.0
+    g, U, F = 9.81, kt * 0.5144, fetch_km * 1000.0
+    u2g = U * U / g
+    fx = g * F / (U * U)
+    if depth_m:
+        dx = g * depth_m / (U * U)
+        a = math.tanh(0.530 * dx ** 0.75)
+        bp = math.tanh(0.833 * dx ** 0.375)
+    else:
+        a = bp = 1.0
+    H = 0.283 * u2g * a * math.tanh(0.00565 * fx ** 0.5 / a)
+    T = 7.54 * U / g * bp * math.tanh(0.0379 * fx ** (1 / 3) / bp)
+    return round(H * 3.28084, 1), T
+
+
+def chop_for(z, hw):
+    """Chop estimate for one hour's governing wind in zone z: dict(ft, s, sector, fetch)."""
+    ch = z["chop"]
+    fk = ch["fetch_km"]
+    if hw["dir"] is None:
+        sec = max(fk, key=fk.get)
+    else:
+        sec = SECTORS8[int((hw["dir"] % 360) / 45 + 0.5) % 8]
+    ft, per = chop_est(hw["kt"], fk[sec], ch.get("depth_m"))
+    return {"ft": ft, "s": per, "sector": sec, "fetch": fk[sec]}
+
+
 def overlaps(a0, a1, b0, b1):
     return a0 < b1 and b0 < a1
 
@@ -838,6 +872,16 @@ def grade_cell(z, cfg, w0, w1, hours, ctx):
             hf.append((2, f"wind {wtxt} above {fnum(b['wind_caution_max'])} kt", "wind"))
         elif hw["kt"] > b["wind_go_max"]:
             hf.append((1, f"wind {wtxt} above {fnum(b['wind_go_max'])} kt", "wind"))
+        if "chop" in rules:
+            ce = chop_for(z, hw)
+            rec["_chop"] = ce
+            cb = z["chop"]
+            ctxt = (f"chop est. {fnum(ce['ft'])} ft @ {fnum(ce['s'], 0)} s ({wdir} {fnum(hw['kt'])} kt over "
+                    f"{fnum(ce['fetch'])} km fetch)")
+            if ce["ft"] > cb["caution_max_ft"]:
+                hf.append((2, f"{ctxt} above {fnum(cb['caution_max_ft'])} ft", "chop"))
+            elif ce["ft"] > cb["go_max_ft"]:
+                hf.append((1, f"{ctxt} above {fnum(cb['go_max_ft'])} ft", "chop"))
         if "ebb_overlap" in rules and hw["west_kt"] > 0:
             eo = z["ebb_overlap"]
             for st in stations:
@@ -900,14 +944,19 @@ def grade_cell(z, cfg, w0, w1, hours, ctx):
         if bar["seas_hi"] > b["bar_seas_go_max"]:
             add(1, f"SF Bar seas {fnum(bar['seas_hi'])} ft above {fnum(b['bar_seas_go_max'])} ft (NWS bar fcst)",
                 kind="bar")
-    if "bar_seas_ebb" in rules and bar_seas_applies:
+    if "bar_seas_ebb" in rules:
         be = z["bar_seas_ebb"]
-        if bar["seas_hi"] >= be["bar_seas_caution_ft"]:
+        bsrc = None
+        if bar_seas_applies:
+            bft, bsrc = bar["seas_hi"], "SF Bar"
+        elif ctx.get("bar_alt"):
+            bft, bsrc = ctx["bar_alt"]
+        if bsrc and bft >= be["bar_seas_caution_ft"]:
             for rec in hours:
                 mid = rec["dt"] + timedelta(minutes=30)
                 v = current_at(cur.get(cfg["coops"]["gate_current"]), mid)
                 if v is not None and -v >= be["min_ebb_kt"]:
-                    add(1, f"SF Bar seas {fnum(bar['seas_hi'])} ft during ebb {fnum(-v)} kt "
+                    add(1, f"{bsrc} seas {fnum(bft)} ft during ebb {fnum(-v)} kt "
                            f"{hm(rec['dt'])} (Cavallo/Lime Pt)", rec["dt"], "bar_ebb")
                     break
     gate_ebbs = []
@@ -1092,6 +1141,8 @@ def cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top,
             "ww": r1(rec["windwave_ft"]) if z["has_seas"] else None,
             "swell": r1(rec["swell_ft"]) if z["has_seas"] else None,
             "swp": (round(rec["swell_per"]) if rec["swell_per"] else None) if z["has_seas"] else None,
+            "chop": r1(rec["_chop"]["ft"]) if rec.get("_chop") else None,
+            "chop_s": round(rec["_chop"]["s"]) if rec.get("_chop") else None,
             "rank": max([r for r, _, _ in per_hour.get(rec["dt"], [])], default=0),
         })
 
@@ -1115,6 +1166,20 @@ def cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top,
                 "shown, not graded")
     else:
         chk("Wind", "no data", f"≤ {fnum(b['wind_go_max'])} kt", f"≤ {fnum(b['wind_caution_max'])} kt", None)
+    if "chop" in rules:
+        cb = z["chop"]
+        cr = [r for r in recs if r.get("_chop")]
+        if cr:
+            m = max(cr, key=lambda r: r["_chop"]["ft"])
+            ce = m["_chop"]
+            val = (f"{fnum(ce['ft'])} ft @ {fnum(ce['s'], 0)} s at {hm(m['dt'])} "
+                   f"({deg_to_compass(m['_w']['dir']) if m['_w']['dir'] is not None else 'var'} {fnum(m['_w']['kt'])} kt, "
+                   f"{ce['sector']} fetch {fnum(ce['fetch'])} km)")
+        else:
+            val = "no wind data"
+        chk("Chop (estimate)", val, f"≤ {fnum(cb['go_max_ft'])} ft", f"≤ {fnum(cb['caution_max_ft'])} ft",
+            kind_rank("chop"), "from wind and fetch, not a wave forecast"
+            + ("; shallow bay steepens it" if (cb.get("depth_m") or 99) <= 5 else ""))
     if "ebb_overlap" in rules:
         eo = z["ebb_overlap"]
         peaks = []
@@ -1156,7 +1221,10 @@ def cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top,
             f"≤ {fnum(b['bar_seas_go_max'])} ft", None, kind_rank("bar"))
     if "bar_seas_ebb" in rules:
         on = bool(bar and bar.get("seas_hi") is not None and w0.date() in bar["dates"])
-        chk("Bar seas on the ebb (Cavallo / Lime Pt)", (f"bar {fnum(bar['seas_hi'])} ft" if on else "bar forecast does not cover this day"),
+        alt = ctx.get("bar_alt")
+        chk("Bar seas on the ebb (Cavallo / Lime Pt)", (f"bar {fnum(bar['seas_hi'])} ft" if on else
+                                                         f"{alt[1]} seas {fnum(alt[0])} ft (bar forecast covers day 1 only)" if alt
+                                                         else "no bar or coastal seas for this day"),
             f"bar < {fnum(z['bar_seas_ebb']['bar_seas_caution_ft'])} ft or no ebb", None, kind_rank("bar_ebb"))
     if "return_gate" in rules:
         rg = z["return_gate"]
@@ -1195,6 +1263,9 @@ def cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top,
         f = {"seas": "seas", "ww": "ww", "swell": "swell"}[kd]
         vals = [r[f] for r in rows if r[f] is not None]
         short = {"seas": "seas", "ww": "chop", "swell": "swell"}[kd] + (f" {fnum(max(vals), 0)} ft" if vals else "")
+    elif kd == "chop":
+        vals = [r["chop"] for r in rows if r["chop"] is not None]
+        short = "chop" + (f" {fnum(max(vals))} ft" if vals else "")
     elif kd in ("short", "bar"):
         short = {"short": "windswell", "bar": "bar seas"}[kd]
     elif kd == "return":
@@ -1446,6 +1517,8 @@ def run(cfg, out_path):
                 if z["has_seas"] and D["bar"] and w0.date() not in D["bar"]["dates"]:
                     extra.append("SF Bar forecast does not cover this date; bar seas check not applied")
                 ctx["extra_flags"] = {z["id"]: extra}
+                if "bar_seas_ebb" in z["rules"]:
+                    ctx["bar_alt"] = coastal_seas(D, cfg, w0, w1)
                 cells[ap] = grade_cell(z, cfg, w0, w1, hours, ctx)
             day["cells"][z["id"]] = cells
         days.append(day)
@@ -1490,6 +1563,21 @@ def run(cfg, out_path):
     return result
 
 
+def coastal_seas(D, cfg, w0, w1):
+    """Upper seas from the outside zone's NWS periods overlapping [w0, w1]: (ft, source) or None.
+    Stand-in for the SF Bar seas on days the bar forecast does not cover."""
+    oz = next((z["nws_zone"] for z in cfg["zones"] if z["id"] == "outside"), None)
+    zi = D["nws"].get(oz) if oz else None
+    if not zi or zi["stale"]:
+        return None
+    best = None
+    for p in zi["periods"]:
+        if p["seas"] and overlaps(p["start"], p["end"], w0, w1):
+            if best is None or p["seas"][1] > best[0]:
+                best = (p["seas"][1], f"NWS {oz} {p['name']}")
+    return best
+
+
 def zone_meta(z, cfg):
     """What each spot is graded on: forecast zone, stations, lines (for the page)."""
     b, co = z["bands"], cfg["coops"]
@@ -1501,6 +1589,16 @@ def zone_meta(z, cfg):
                   f"Swell: GO ≤ {fnum(b['swell_go_max'])} ft · CAUTION ≤ {fnum(b['swell_caution_max'])} ft; "
                   f"windswell ≥ {fnum(b['short_swell_ft'])} ft under {fnum(b['short_swell_period_s'], 0)} s = NO-GO",
                   f"SF Bar seas: GO ≤ {fnum(b['bar_seas_go_max'])} ft"]
+    if "chop" in z["rules"]:
+        ch = z["chop"]
+        lines.append(f"Chop (estimate from wind and fetch): GO ≤ {fnum(ch['go_max_ft'])} ft · CAUTION ≤ "
+                     f"{fnum(ch['caution_max_ft'])} ft · NO-GO above")
+        lines.append("Fetch from " + ch["point"] + ": " + ", ".join(f"{k} {fnum(v)} km" for k, v in ch["fetch_km"].items())
+                     + (f"; depth ~{fnum(ch['depth_m'], 0)} m" if ch.get("depth_m") else ""))
+    if "bar_seas_ebb" in z["rules"]:
+        be = z["bar_seas_ebb"]
+        lines.append(f"Bar seas ≥ {fnum(be['bar_seas_caution_ft'])} ft during an ebb ≥ {fnum(be['min_ebb_kt'])} kt = CAUTION "
+                     f"(SF Bar forecast day 1, PZZ545 seas after)")
     if "ebb_overlap" in z["rules"]:
         eo = z["ebb_overlap"]
         s = (f"Wind against ebb: westerly ≥ {fnum(eo['westerly_kt'])} kt within {fnum(eo['window_h'])} h of a max ebb "
@@ -1612,6 +1710,23 @@ def selftest():
         check(f"{zid} 12.1 CAUTION", g(zid, hrs(12.1))["grade"] == "CAUTION")
         check(f"{zid} 18 CAUTION", g(zid, hrs(18))["grade"] == "CAUTION")
         check(f"{zid} 18.1 NO-GO", g(zid, hrs(18.1))["grade"] == "NO-GO")
+    # chop estimate (fetch-limited SMB)
+    h_, _ = chop_est(15, 16)
+    check("SMB deep 15 kt / 16 km ~ 1.6 ft", 1.4 <= h_ <= 1.8, str(h_))
+    check("shallow depth lowers chop", chop_est(18, 12.5, 3)[0] < chop_est(18, 12.5)[0])
+    ck = lambda c: next(x for x in c["checks"] if x["label"] == "Chop (estimate)")
+    c = g("tomales", hrs(15, dr=315))
+    check("tomales NW 15: chop CAUTION (long fetch)", ck(c)["rank"] == 1 and c["hours"][0]["chop"] > 1, str(ck(c)))
+    c = g("tomales", hrs(15, dr=90))
+    check("tomales E 15: chop GO (cross-bay fetch)", ck(c)["rank"] == 0, str(ck(c)))
+    c = g("central", hrs(30, dr=225))
+    check("central SW 30: chop NO-GO", ck(c)["rank"] == 2, str(ck(c)))
+    cbe = {"SFB1201": [(d.replace(hour=11), 0.0, "slack"), (d.replace(hour=14), -2.0, "ebb"),
+                       (d.replace(hour=17), 0.0, "slack")], "SFB1212": []}
+    c = g("central", hrs(5, dr=90), ctx(cur=cbe, bar_alt=(12, "NWS PZZ545 SAT")))
+    check("Cavallo: PZZ545 seas stand in for bar on day 2+", c["grade"] == "CAUTION" and "PZZ545" in c["limit"], c["limit"])
+    c = g("central", hrs(5, dr=90), ctx(cur=cbe, bar_alt=(8, "NWS PZZ545 SAT")))
+    check("Cavallo: PZZ545 seas 8 below 10 ft line GO", c["grade"] == "GO", c["limit"])
     # model governs when higher than NWS, but only up to NWS + model_margin_kt (3)
     c = g("tomales", hrs(10, model=15))
     check("model max governs", c["grade"] == "CAUTION" and "model" in c["limit"], c["limit"])
