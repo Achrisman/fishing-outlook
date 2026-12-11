@@ -36,20 +36,32 @@ h3{font-size:22px}
 .fig{position:relative;height:124px;margin:10px 0 6px}
 .fig svg{position:absolute;inset:0;width:100%;height:100%}
 .tide{font-size:14px;color:var(--soft);margin-bottom:10px}
-.zr{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--rule)}
+.zr{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--rule)}
 .zn{font-size:15px;line-height:1.2}
 .chip{font:700 15px/1 "Barlow Condensed",sans-serif;height:44px;border-radius:8px;border:2px solid currentColor;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--un)}
-.chip small{font:400 12px/1 Barlow,sans-serif;color:var(--soft)}
+.chip small{font:400 12px/1 Barlow,sans-serif;color:var(--soft);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
 .chip.GO{color:var(--go)}.chip.CAUTION{color:var(--cau)}.chip.NO-GO{color:var(--no)}
 .chip[aria-pressed=true]{background:color-mix(in srgb,currentColor 16%,transparent)}
 .chip:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
-.hd{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:6px;font-size:13px;color:var(--soft)}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px;gap:6px;font-size:13px;color:var(--soft)}
 .hd span{text-align:center}
 .det{margin-top:10px;padding:12px;border-radius:8px;background:var(--shoal);font-size:15px}
 .det b{font-family:"Barlow Condensed",sans-serif;font-size:18px}
 .det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}
 .det dt{color:var(--soft)}.det dd{margin:0}
 .flag{color:var(--mag)}
+.call{margin:6px 0 10px;font-size:15px}
+.ck{list-style:none;padding:0;margin:0 0 10px}
+.ck li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:0 8px;padding:5px 0;border-top:1px solid var(--rule);margin:0}
+.ck i{width:10px;height:10px;border-radius:50%;margin-top:6px;background:var(--un)}
+.ck i.r0{background:var(--go)}.ck i.r1{background:var(--cau)}.ck i.r2{background:var(--no)}
+.ck .lb{color:var(--soft);font-size:13px}.ck .ln{color:var(--soft);font-size:13px}
+.hr{font-size:13px;margin:4px 0 10px}.hr th,.hr td{padding:3px 6px;white-space:nowrap}
+.hr td:first-child{border-left:4px solid var(--un)}.hr tr.r0 td:first-child{border-left-color:var(--go)}.hr tr.r1 td:first-child{border-left-color:var(--cau)}.hr tr.r2 td:first-child{border-left-color:var(--no)}
+.sub{font:600 13px/1.2 Barlow,sans-serif;color:var(--soft);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
+.spots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+.spot{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px;font-size:15px}
+.spot ul{margin-top:8px}.spot .meta{font-size:14px;margin-top:8px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
@@ -61,7 +73,7 @@ ul{padding-left:1.1em;margin:0}li{margin:4px 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:10px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .empty{padding:24px;border:1px dashed var(--rule);border-radius:10px;color:var(--soft)}
-@media(max-width:600px){.zr,.hd{grid-template-columns:minmax(0,1fr) 72px 72px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(max-width:600px){.zr,.hd{grid-template-columns:minmax(0,1fr) 84px 84px}table{font-size:13px}th,td{padding:6px 4px}}
 </style>
 </head>
 <body>
@@ -72,13 +84,15 @@ ul{padding-left:1.1em;margin:0}li{margin:4px 0}
 
 <main>
 <section class="band"><div class="wrap"><div class="days" id="days"></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap"><h2>The spots: what each is graded on</h2><div class="spots" id="spots"></div></div></section>
 <section class="band" style="padding-top:0"><div class="wrap two">
   <div><h2>Days 4–7 outlook</h2><div class="scroll" id="outlook"></div></div>
-  <div><h2>Always out of bounds</h2><ul id="oob"></ul>
-    <h2 style="margin-top:24px">How grades work</h2>
+  <div><h2>How grades work</h2>
     <ul>
       <li>Each cell is graded on its worst hour, including the run back to the ramp.</li>
-      <li>A small craft advisory on that zone's forecast means no-go.</li>
+      <li>A small craft advisory on that zone's forecast means no-go (caution for Tomales, which is graded off the open-coast forecast).</li>
+      <li>Wind is the NWS zone forecast's upper value; the point model can add at most 3 kt and sets timing within the day.</li>
+      <li>Tap a grade for the rule-by-rule check and the hour-by-hour numbers.</li>
       <li>Wind against the ebb steepens chop; a following sea on an ebb drops a grade (this hull surfs).</li>
       <li>Bands are starting values. Log each trip with how it felt (1 flat – 5 scared) to tune them.</li>
     </ul></div>
@@ -116,7 +130,7 @@ if (!D) {
         const c = (d.cells || {})[z.id] || {};
         return `<div class="zr"><div class="zn">${esc(z.name)}</div>${['AM', 'PM'].map(p => {
           const g = (c[p] || {}).grade || 'UNCHECKED';
-          return `<button class="chip ${esc(g)}" id="c-${i}-${esc(z.id)}-${p}" data-z="${esc(z.id)}" data-p="${p}" aria-pressed="false">${short(g)}<small>${p}</small></button>`;
+          return `<button class="chip ${esc(g)}" id="c-${i}-${esc(z.id)}-${p}" data-z="${esc(z.id)}" data-p="${p}" aria-pressed="false" aria-label="${esc(z.name)} ${p}: ${short(g)}, ${esc((c[p] || {}).short || '')}">${short(g)}<small>${esc((c[p] || {}).short || p)}</small></button>`;
         }).join('')}</div>`;
       }).join('')}
       <div class="det" id="det${i}" hidden></div>
@@ -129,10 +143,26 @@ if (!D) {
     document.querySelectorAll(`.day[data-i="${i}"] .chip`).forEach(b => b.setAttribute('aria-pressed', 'false'));
     if (open) { box.hidden = true; return; }
     btn.setAttribute('aria-pressed', 'true');
-    const rows = [['Limit', c.limit], ['Wind', c.wind], ['Seas', c.seas], ['Swell', c.swell], ['Current', c.current], ['Worst hour', c.worst_hour]]
-      .filter(r => r[1] != null && r[1] !== '');
-    box.innerHTML = `<b>${esc(z.name)} · ${p} · ${short(c.grade || 'UNCHECKED')}</b><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` +
-      ((c.flags || []).length ? `<ul style="margin-top:6px">${c.flags.map(f => `<li class="flag">${esc(f)}</li>`).join('')}</ul>` : '');
+    const f1 = v => v == null ? '–' : (Math.round(v * 10) / 10).toString();
+    const ckh = (c.checks || []).map(k => `<li><i class="r${k.rank == null ? 'x' : k.rank}"></i><div><span class="lb">${esc(k.label)}</span><br>${esc(k.value)}` +
+      ((k.go || k.caution) ? `<br><span class="ln">${k.go ? 'Go: ' + esc(k.go) : ''}${k.go && k.caution ? ' · ' : ''}${k.caution ? 'Caution: ' + esc(k.caution) : ''}</span>` : '') +
+      (k.note ? `<br><span class="ln">${esc(k.note)}</span>` : '') + `</div></li>`).join('');
+    const H = c.hours || [];
+    const cn = [...new Set(H.flatMap(h => Object.keys(h.cur || {})))];
+    const sea = H.some(h => h.seas != null || h.swell != null);
+    const tid = H.some(h => h.tide != null);
+    const cv = v => v == null ? '–' : (v < 0 ? 'ebb ' : 'fl ') + Math.abs(v).toFixed(1);
+    const hh = H.length ? `<div class="scroll"><table class="hr"><thead><tr><th>Hour</th><th>Wind</th><th>NWS</th><th>Model</th><th>Gust</th>${cn.map(n => `<th>${esc(n.split(' (')[0])}</th>`).join('')}${tid ? '<th>Tide</th>' : ''}${sea ? '<th>Seas</th><th>Swell</th><th>Chop</th>' : ''}</tr></thead><tbody>` +
+      H.map(h => `<tr class="r${h.rank}"><td>${esc(h.t)}</td><td><b style="font-size:14px">${esc(h.dir || '')} ${f1(h.kt)}</b></td><td>${esc(h.nws || '–')}</td><td>${f1(h.model)}</td><td>${f1(h.gust)}</td>${cn.map(n => `<td>${cv((h.cur || {})[n])}</td>`).join('')}${tid ? `<td>${f1(h.tide)}</td>` : ''}${sea ? `<td>${f1(h.seas)}</td><td>${f1(h.swell)}${h.swp ? ' @' + h.swp + 's' : ''}</td><td>${f1(h.ww)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table></div>` : '';
+    const ctx = [['Current', c.current], ['Tide here', (d.tides_by_zone || {})[zid]]].filter(r => r[1]);
+    box.innerHTML = `<b>${esc(z.name)} · ${p} · ${short(c.grade || 'UNCHECKED')}</b>` +
+      `<div class="call"><span class="lb" style="color:var(--soft)">Decided by:</span> ${esc(c.limit || '')}${c.worst_hour ? `<br><span style="color:var(--soft)">Worst hour:</span> ${esc(c.worst_hour)}` : ''}</div>` +
+      ((c.flags || []).length ? `<ul style="margin-bottom:8px">${c.flags.map(f => `<li class="flag">${esc(f)}</li>`).join('')}</ul>` : '') +
+      (ckh ? `<div class="sub">Rule by rule</div><ul class="ck">${ckh}</ul>` : '') +
+      (hh ? `<div class="sub">Hour by hour (wind and current in kt, heights in ft)</div>${hh}` : '') +
+      (ctx.length ? `<dl>${ctx.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` : '') +
+      (z.graded_on ? `<div class="ln" style="color:var(--soft);font-size:13px;margin-top:8px">Graded on ${esc(z.graded_on)}</div>` : '');
     box.hidden = false;
   };
   document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => show(+b.closest('.day').dataset.i, b.dataset.z, b.dataset.p, b)));
@@ -168,7 +198,9 @@ if (!D) {
   const OL = D.outlook || [];
   $('outlook').innerHTML = OL.length ? `<table><thead><tr><th>Day</th>${zones.map(z => `<th>${esc(z.name.split(/[ (·→]/)[0])}</th>`).join('')}<th>Conf.</th></tr></thead><tbody>${OL.map(o => `<tr><td style="white-space:nowrap">${esc(o.label)}</td>${zones.map(z => { const c = (o.zones || {})[z.id] || {}; return `<td><span class="cl ${esc(c.class)}">${esc(c.class || '–')}</span><br><small>${c.wind_kt != null ? esc(c.wind_kt) + ' kt' : ''}${c.hs_ft != null ? ' · ' + esc(c.hs_ft) + ' ft' : ''}</small></td>`; }).join('')}<td>${esc(o.confidence)}</td></tr>`).join('')}</tbody></table>` : '<p class="meta">No outlook this run.</p>';
 
-  $('oob').innerHTML = zones.filter(z => z.out_of_bounds).map(z => `<li><b>${esc(z.name)}:</b> ${esc(z.out_of_bounds)}</li>`).join('');
+  $('spots').innerHTML = zones.map(z => `<div class="spot"><h3>${esc(z.name)}</h3><ul>${(z.lines || []).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` +
+    (z.out_of_bounds ? `<p class="flag" style="margin:8px 0 0">Out of bounds: ${esc(z.out_of_bounds)}</p>` : '') +
+    (z.graded_on ? `<div class="meta">Graded on ${esc(z.graded_on)}</div>` : '') + `</div>`).join('');
   $('src').innerHTML = `<table><thead><tr><th>Source</th><th>Issued / newest</th><th></th></tr></thead><tbody>${(D.sources || []).map(s => `<tr><td>${esc(s.name)}</td><td style="white-space:nowrap">${esc((s.issued || '').replace('T', ' ').slice(0, 16))}</td><td>${s.stale ? '<span class="st">stale</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
   $('notes').innerHTML = (D.notes || []).map(n => `<li>${esc(n)}</li>`).join('') || '<li class="meta">None.</li>';
 }

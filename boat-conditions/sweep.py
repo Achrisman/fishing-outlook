@@ -1052,7 +1052,163 @@ def grade_cell(z, cfg, w0, w1, hours, ctx):
             "current": current_str(z, ctx, w0, w1, gate_ebbs, follow), "worst_hour": wh, "flags": flags}
     if z["has_seas"]:
         cell["seas"], cell["swell"] = seas_str(hours)
+    cell.update(cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top, rank))
     return cell
+
+
+def cell_detail(z, cfg, w0, w1, hours, ctx, F, per_hour, follow, gate_ebbs, top, rank):
+    """Per-hour table, rule checklist and a short chip label for the page (display only, grading is done)."""
+    b = z["bands"]
+    rules = set(z["rules"])
+    cur = ctx.get("cur", {})
+    labels = ctx.get("cur_labels", {})
+    stations = z.get("current_stations", [])
+    tide = ctx.get("tide", {}).get(z["id"])
+    r1 = lambda x: None if x is None else round(x, 1)
+
+    def kind_rank(*kinds):
+        return max([f["rank"] for f in F if f["kind"] in kinds], default=0)
+
+    # hourly rows
+    rows = []
+    for rec in hours:
+        hw = rec.get("_w")
+        mid = rec["dt"] + timedelta(minutes=30)
+        cv = {}
+        for st in stations:
+            v = current_at(cur.get(st), mid)
+            if v is not None:
+                cv[labels.get(st, st)] = r1(v)
+        seas = max([x for x in (rec["seas_nws"], rec["seas_model"]) if x is not None], default=None)
+        rows.append({
+            "t": hm(rec["dt"]),
+            "kt": r1(hw["kt"]) if hw else None,
+            "dir": (deg_to_compass(hw["dir"]) if hw and hw["dir"] is not None else None),
+            "nws": (f"{fnum(rec['nws_lo'])}{DASH}{fnum(rec['nws_hi'])}" if rec["nws_hi"] is not None else None),
+            "model": r1(rec["model_hi"]), "gust": r1(rec["model_gust"]),
+            "cur": cv,
+            "tide": r1(tide_at(tide, mid)) if tide else None,
+            "seas": r1(seas) if z["has_seas"] else None,
+            "ww": r1(rec["windwave_ft"]) if z["has_seas"] else None,
+            "swell": r1(rec["swell_ft"]) if z["has_seas"] else None,
+            "swp": (round(rec["swell_per"]) if rec["swell_per"] else None) if z["has_seas"] else None,
+            "rank": max([r for r, _, _ in per_hour.get(rec["dt"], [])], default=0),
+        })
+
+    # checklist: one row per rule, forecast value against the lines
+    checks = []
+
+    def chk(label, value, go, caution, rk, note=None):
+        checks.append({"label": label, "value": value, "go": go, "caution": caution, "rank": rk, "note": note})
+
+    recs = [r for r in hours if r.get("_w")]
+    if recs:
+        pk = max(recs, key=lambda r: r["_w"]["kt"])
+        w = pk["_w"]
+        chk("Wind (worst hour)", f"{deg_to_compass(w['dir']) if w['dir'] is not None else 'var'} {fnum(w['kt'])} kt "
+            f"at {hm(pk['dt'])} ({w['src']})", f"≤ {fnum(b['wind_go_max'])} kt",
+            f"≤ {fnum(b['wind_caution_max'])} kt", kind_rank("wind"))
+        gs = [r for r in recs if r["model_gust"] is not None]
+        if gs:
+            g = max(gs, key=lambda r: r["model_gust"])
+            chk("Gusts (model)", f"{fnum(g['model_gust'])} kt at {hm(g['dt'])}", None, None, None,
+                "shown, not graded")
+    else:
+        chk("Wind", "no data", f"≤ {fnum(b['wind_go_max'])} kt", f"≤ {fnum(b['wind_caution_max'])} kt", None)
+    if "ebb_overlap" in rules:
+        eo = z["ebb_overlap"]
+        peaks = []
+        for st in stations:
+            for t, kt in max_ebbs(cur.get(st), w0, w1, 0.1, 0):
+                peaks.append(f"{fnum(kt)} kt {hm(t)} {labels.get(st, st)}")
+        west = max([r["_w"]["west_kt"] for r in recs], default=0)
+        go = f"no W ≥ {fnum(eo['westerly_kt'])} kt within {fnum(eo['window_h'])} h of ebb ≥ {fnum(eo['ebb_kt'])} kt"
+        cau = (f"no W ≥ {fnum(eo['nogo_westerly_kt'])} kt vs ebb ≥ {fnum(eo['nogo_ebb_kt'])} kt"
+               if "nogo_westerly_kt" in eo else "no NO-GO line")
+        chk("Wind against ebb", (f"max westerly {fnum(west)} kt" if west else "no westerly") + "; max ebb " + ("; ".join(peaks) if peaks else "none in window"),
+            go, cau, kind_rank("overlap"))
+    if "following_sea" in rules:
+        fs = z["following_sea"]
+        chk("Following sea", notes_it(follow) if follow else "none",
+            f"no ebb ≥ {fnum(fs['min_ebb_kt'])} kt with W ≥ {fnum(fs['westerly_kt'])} kt", "drops one grade",
+            (1 if follow else 0))
+    if "seas" in rules:
+        def peak(field, fmt):
+            vals = [r for r in rows if r[field] is not None]
+            if not vals:
+                return "n/a"
+            m = max(vals, key=lambda r: r[field])
+            return fmt(m)
+        chk("Seas", peak("seas", lambda m: f"{fnum(m['seas'])} ft at {m['t']}"),
+            f"≤ {fnum(b['seas_go_max'])} ft", f"≤ {fnum(b['seas_caution_max'])} ft", kind_rank("seas"))
+        chk("Wind waves", peak("ww", lambda m: f"{fnum(m['ww'])} ft at {m['t']} (model)"),
+            f"≤ {fnum(b['windwave_go_max'])} ft", f"≤ {fnum(b['windwave_caution_max'])} ft", kind_rank("ww"))
+        chk("Swell", peak("swell", lambda m: f"{fnum(m['swell'])} ft" + (f" @ {m['swp']} s" if m["swp"] else "")),
+            f"≤ {fnum(b['swell_go_max'])} ft", f"≤ {fnum(b['swell_caution_max'])} ft", kind_rank("swell"))
+        sh = [r for r in hours if r["short_ft"] is not None]
+        chk("Short-period windswell",
+            (f"{fnum(max(r['short_ft'] for r in sh))} ft" if sh else "none in forecast"),
+            f"< {fnum(b['short_swell_ft'])} ft at < {fnum(b['short_swell_period_s'], 0)} s", None, kind_rank("short"))
+    bar = ctx.get("bar")
+    if "bar_seas" in rules:
+        on = bool(bar and bar.get("seas_hi") is not None and w0.date() in bar["dates"])
+        chk("SF Bar seas", (f"{fnum(bar['seas_hi'])} ft" if on else "bar forecast does not cover this day"),
+            f"≤ {fnum(b['bar_seas_go_max'])} ft", None, kind_rank("bar"))
+    if "bar_seas_ebb" in rules:
+        on = bool(bar and bar.get("seas_hi") is not None and w0.date() in bar["dates"])
+        chk("Bar seas on the ebb (Cavallo / Lime Pt)", (f"bar {fnum(bar['seas_hi'])} ft" if on else "bar forecast does not cover this day"),
+            f"bar < {fnum(z['bar_seas_ebb']['bar_seas_caution_ft'])} ft or no ebb", None, kind_rank("bar_ebb"))
+    if "return_gate" in rules:
+        rg = z["return_gate"]
+        ge = max(gate_ebbs, key=lambda e: e[1]) if gate_ebbs else None
+        chk("Return vs Gate ebb", (f"max ebb {fnum(ge[1])} kt at {hm(ge[0])} ({ge[2]})" if ge else
+                                   f"no ebb ≥ {fnum(rg['ebb_caution_min_kt'])} kt within {fnum(rg['window_h'])} h"),
+            f"no ebb ≥ {fnum(rg['ebb_caution_min_kt'])} kt within {fnum(rg['window_h'])} h",
+            f"ebb < {fnum(rg['ebb_go_max_kt'])} kt, or not with swell ≥ {fnum(rg['nogo_swell_ft'])} ft / ≥ {fnum(rg['nogo_swell_period_s'], 0)} s",
+            kind_rank("return"))
+    al = [f["text"] for f in F if f["kind"] == "alert"]
+    chk("Advisories", "; ".join(al) if al else "none for this window", "none",
+        "coastal advisory only (Tomales)" if z.get("alert_rank", 2) < 2 else None, kind_rank("alert"))
+    fg = [f["text"] for f in F if f["kind"] == "fog"]
+    chk("Fog", "; ".join(fg) if fg else "none forecast", "none",
+        "in forecast" if z["fog"] != "nogo" else None, kind_rank("fog"))
+    tl = z.get("tide_low_flag_ft")
+    if tl is not None and tide:
+        lows = [r["tide"] for r in rows if r["tide"] is not None]
+        chk("Tide (lowest in window)", (f"{fnum(min(lows))} ft" if lows else "n/a"), f"≥ {fnum(tl)} ft",
+            None, None, z.get("tide_low_note"))
+    if "kit_cap" in rules and not ctx.get("kit_ready"):
+        chk("Outside kit", f"{len(ctx.get('kit_missing', []))} items missing", "ready", None, 1 if rank <= 1 else 0)
+
+    # short chip label: what decided it
+    kd = top["kind"] if top and top["rank"] >= 1 else None
+    pkw = max(recs, key=lambda r: r["_w"]["kt"])["_w"] if recs else None
+    wtxt = (f"{deg_to_compass(pkw['dir']) if pkw['dir'] is not None else ''} {fnum(pkw['kt'], 0)} kt".strip()
+            if pkw else "no wind")
+    if follow and rank >= 1 and (kd is None or rank > (top["rank"] if top else 0)):
+        short = "follow sea"
+    elif kd == "alert":
+        short = "SCA" if any("Small Craft" in f["text"] for f in F if f["kind"] == "alert") else "advisory"
+    elif kd == "fog":
+        short = "fog"
+    elif kd in ("seas", "ww", "swell"):
+        f = {"seas": "seas", "ww": "ww", "swell": "swell"}[kd]
+        vals = [r[f] for r in rows if r[f] is not None]
+        short = {"seas": "seas", "ww": "chop", "swell": "swell"}[kd] + (f" {fnum(max(vals), 0)} ft" if vals else "")
+    elif kd in ("short", "bar"):
+        short = {"short": "windswell", "bar": "bar seas"}[kd]
+    elif kd == "return":
+        ge = max(gate_ebbs, key=lambda e: e[1]) if gate_ebbs else None
+        short = f"ebb {fnum(ge[1])} kt" if ge else "ebb return"
+    elif kd == "overlap":
+        short = "W vs ebb"
+    elif kd == "bar_ebb":
+        short = "bar ebb"
+    elif rank == 1 and "kit_cap" in rules and not ctx.get("kit_ready"):
+        short = "kit cap"
+    else:
+        short = wtxt
+    return {"hours": rows, "checks": checks, "short": short}
 
 
 def notes_it(follow):
@@ -1324,7 +1480,7 @@ def run(cfg, out_path):
         "run_status": run_status,
         "outside_kit_ready": cfg["outside_kit_ready"],
         "outside_kit_missing": [] if cfg["outside_kit_ready"] else cfg["outside_kit_missing"],
-        "zones": [{"id": z["id"], "name": z["name"], "out_of_bounds": z["out_of_bounds"]} for z in cfg["zones"]],
+        "zones": [zone_meta(z, cfg) for z in cfg["zones"]],
         "days": days,
         "outlook": outlook,
         "sources": D["sources"],
@@ -1332,6 +1488,46 @@ def run(cfg, out_path):
     }
     Path(out_path).write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return result
+
+
+def zone_meta(z, cfg):
+    """What each spot is graded on: forecast zone, stations, lines (for the page)."""
+    b, co = z["bands"], cfg["coops"]
+    lines = [f"Wind: GO ≤ {fnum(b['wind_go_max'])} kt · CAUTION ≤ {fnum(b['wind_caution_max'])} kt · "
+             f"NO-GO above"]
+    if "seas" in z["rules"]:
+        lines += [f"Seas: GO ≤ {fnum(b['seas_go_max'])} ft · CAUTION ≤ {fnum(b['seas_caution_max'])} ft",
+                  f"Wind waves: GO ≤ {fnum(b['windwave_go_max'])} ft · CAUTION ≤ {fnum(b['windwave_caution_max'])} ft",
+                  f"Swell: GO ≤ {fnum(b['swell_go_max'])} ft · CAUTION ≤ {fnum(b['swell_caution_max'])} ft; "
+                  f"windswell ≥ {fnum(b['short_swell_ft'])} ft under {fnum(b['short_swell_period_s'], 0)} s = NO-GO",
+                  f"SF Bar seas: GO ≤ {fnum(b['bar_seas_go_max'])} ft"]
+    if "ebb_overlap" in z["rules"]:
+        eo = z["ebb_overlap"]
+        s = (f"Wind against ebb: westerly ≥ {fnum(eo['westerly_kt'])} kt within {fnum(eo['window_h'])} h of a max ebb "
+             f"≥ {fnum(eo['ebb_kt'])} kt = CAUTION")
+        if "nogo_westerly_kt" in eo:
+            s += f"; ≥ {fnum(eo['nogo_westerly_kt'])} kt vs ≥ {fnum(eo['nogo_ebb_kt'])} kt = NO-GO"
+        lines.append(s)
+    if "following_sea" in z["rules"]:
+        fs = z["following_sea"]
+        lines.append(f"Following sea: ebb ≥ {fnum(fs['min_ebb_kt'])} kt with westerly ≥ {fnum(fs['westerly_kt'])} kt "
+                     f"drops one grade")
+    if "return_gate" in z["rules"]:
+        rg = z["return_gate"]
+        lines.append(f"Return: within {fnum(rg['window_h'])} h of a max ebb ≥ {fnum(rg['ebb_go_max_kt'])} kt = CAUTION; "
+                     f"with swell ≥ {fnum(rg['nogo_swell_ft'])} ft or ≥ {fnum(rg['nogo_swell_period_s'], 0)} s = NO-GO")
+    lines.append("Small craft advisory: " + ("CAUTION (coastal zone, bay is sheltered)" if z.get("alert_rank", 2) < 2
+                                             else "NO-GO"))
+    lines.append("Dense fog: " + ("NO-GO" if z["fog"] == "nogo" else "CAUTION"))
+    if "kit_cap" in z["rules"]:
+        lines.append("Capped at CAUTION until the outside kit is ready")
+    src = [f"NWS {z['nws_zone']}"]
+    src += [f"current {co['currents'].get(st, st)} ({st})" for st in z.get("current_stations", [])]
+    if z.get("tide_station"):
+        src.append(f"tide {co['tides'].get(z['tide_station'], z['tide_station'])}")
+    src.append(f"model wind at {z['wind_point'][0]}, {z['wind_point'][1]}")
+    return {"id": z["id"], "name": z["name"], "out_of_bounds": z["out_of_bounds"], "lines": lines,
+            "graded_on": ", ".join(src), "note": z.get("page_note", "")}
 
 
 def buoy_notes(D, cfg):
