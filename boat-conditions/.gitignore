@@ -1,0 +1,9 @@
+latest.json
+out/
+history/
+trips.md
+state.json
+runs.log
+local.json
+__pycache__/
+.DS_Store

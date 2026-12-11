@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montauk conditions</title>
+<meta name="claude:search" content="A daily boating conditions board for a 17 ft open boat on San Francisco Bay and the nearby coast. It grades four areas as go, caution or no-go for each morning and afternoon of the next three days, shows the numbers behind each grade, and draws the Golden Gate tidal current. Styled like a nautical chart with buoy-coloured grades; also a marine forecast, small-boat go/no-go sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a go/no-go sheet read on a phone the night before
+   IDEA a nautical chart with buoy colours: green can = go, yellow special mark = caution, red nun = no-go
+   PICTURE per day, the Golden Gate current drawn as flood above / ebb below the line, sunrise to sunset, with the zone grades under it
+   COLOUR chart-white water, chart blue shallows, deep sea blue ink, magenta for hazards (as on charts)
+   TYPE Barlow Condensed for figures and headings, Barlow for text
+   LAYOUT laptop: three day panels side by side; 720px: two then one; phone: stacked days, chips two-up */
+:root{color-scheme:light dark;--bg:light-dark(#fbfdfe,#0b1a26);--panel:light-dark(#ffffff,#10243a);--ink:light-dark(#0d2a40,#e4eef6);--soft:light-dark(#4e6577,#9fb5c6);--shoal:light-dark(#d6ecf6,#173852);--rule:light-dark(#c9d9e4,#24435c);--mag:light-dark(#b0127a,#ff5fbf);--go:light-dark(#11734f,#3fcf95);--cau:light-dark(#b98900,#ffd24d);--no:light-dark(#c62828,#ff6b6b);--un:light-dark(#8a99a6,#6d8396)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}
+h2{font-size:26px;margin-bottom:12px}
+h3{font-size:22px}
+.top{background:var(--shoal);border-bottom:1px solid var(--rule)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end;justify-content:space-between}
+.meta{color:var(--soft);font-size:15px}
+.kit{margin-top:14px;font-size:15px;color:var(--ink);border-left:3px solid var(--mag);padding:4px 0 4px 12px}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:18px}
+.day{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px}
+.dh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sun{color:var(--soft);font-size:14px;white-space:nowrap}
+.fig{position:relative;height:124px;margin:10px 0 6px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.tide{font-size:14px;color:var(--soft);margin-bottom:10px}
+.zr{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--rule)}
+.zn{font-size:15px;line-height:1.2}
+.chip{font:700 15px/1 "Barlow Condensed",sans-serif;height:44px;border-radius:8px;border:2px solid currentColor;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--un)}
+.chip small{font:400 12px/1 Barlow,sans-serif;color:var(--soft)}
+.chip.GO{color:var(--go)}.chip.CAUTION{color:var(--cau)}.chip.NO-GO{color:var(--no)}
+.chip[aria-pressed=true]{background:color-mix(in srgb,currentColor 16%,transparent)}
+.chip:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:6px;font-size:13px;color:var(--soft)}
+.hd span{text-align:center}
+.det{margin-top:10px;padding:12px;border-radius:8px;background:var(--shoal);font-size:15px}
+.det b{font-family:"Barlow Condensed",sans-serif;font-size:18px}
+.det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:8px 0 0}
+.det dt{color:var(--soft)}.det dd{margin:0}
+.flag{color:var(--mag)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:14px}
+.cl{font-weight:600;white-space:nowrap}.cl.calm{color:var(--go)}.cl.maybe{color:var(--cau)}.cl.rough{color:var(--no)}.cl.split{color:var(--un)}
+ul{padding-left:1.1em;margin:0}li{margin:4px 0}
+.st{color:var(--no);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.empty{padding:24px;border:1px dashed var(--rule);border-radius:10px;color:var(--soft)}
+@media(max-width:600px){.zr,.hd{grid-template-columns:minmax(0,1fr) 72px 72px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <div><h1>Montauk conditions</h1><div class="meta" id="meta">Loading…</div></div>
+  <div class="legend"><span><i style="background:var(--go)"></i>Go</span><span><i style="background:var(--cau)"></i>Caution</span><span><i style="background:var(--no)"></i>No-go</span><span><i style="background:var(--un)"></i>Unchecked</span></div>
+</div><div class="wrap" id="kit"></div></header>
+
+<main>
+<section class="band"><div class="wrap"><div class="days" id="days"></div></div></section>
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div><h2>Days 4–7 outlook</h2><div class="scroll" id="outlook"></div></div>
+  <div><h2>Always out of bounds</h2><ul id="oob"></ul>
+    <h2 style="margin-top:24px">How grades work</h2>
+    <ul>
+      <li>Each cell is graded on its worst hour, including the run back to the ramp.</li>
+      <li>A small craft advisory on that zone's forecast means no-go.</li>
+      <li>Wind against the ebb steepens chop; a following sea on an ebb drops a grade (this hull surfs).</li>
+      <li>Bands are starting values. Log each trip with how it felt (1 flat – 5 scared) to tune them.</li>
+    </ul></div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap two">
+  <div><h2>Sources this run</h2><div class="scroll" id="src"></div></div>
+  <div><h2>Notes</h2><ul id="notes"></ul></div>
+</div></section>
+</main>
+
+<script>
+{
+const D = /*__DATA__*/null;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const short = g => g === 'NO-GO' ? 'No-go' : g === 'CAUTION' ? 'Caution' : g === 'GO' ? 'Go' : 'Unchecked';
+const mins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+
+if (!D) {
+  $('meta').textContent = 'No data yet: the sweep has not run.';
+  $('days').innerHTML = '<div class="empty">The first run will fill this page.</div>';
+} else {
+  $('meta').textContent = 'Updated ' + (D.generated || '').replace('T', ' ').slice(0, 16) + (D.run_status === 'partial' ? ' · partial run, some inputs missing' : '');
+  if (!D.outside_kit_ready && (D.outside_kit_missing || []).length)
+    $('kit').innerHTML = '<div class="kit">Outside the Gate is capped at caution until the kit is ready: ' + D.outside_kit_missing.map(esc).join(', ') + '.</div>';
+
+  const zones = D.zones || [];
+  $('days').innerHTML = (D.days || []).map((d, i) => `
+    <article class="day" data-i="${i}">
+      <div class="dh"><h3>${esc(d.label)}</h3><span class="sun">Sun ${esc(d.sunrise)}–${esc(d.sunset)}</span></div>
+      <div class="fig" aria-label="Golden Gate current, flood above the line, ebb below"><svg id="cur${i}"></svg></div>
+      <div class="tide">${esc(d.gate_current)}<br>${esc(d.tides)}</div>
+      <div class="hd"><span style="text-align:left">Zone</span><span>AM</span><span>PM</span></div>
+      ${zones.map(z => {
+        const c = (d.cells || {})[z.id] || {};
+        return `<div class="zr"><div class="zn">${esc(z.name)}</div>${['AM', 'PM'].map(p => {
+          const g = (c[p] || {}).grade || 'UNCHECKED';
+          return `<button class="chip ${esc(g)}" id="c-${i}-${esc(z.id)}-${p}" data-z="${esc(z.id)}" data-p="${p}" aria-pressed="false">${short(g)}<small>${p}</small></button>`;
+        }).join('')}</div>`;
+      }).join('')}
+      <div class="det" id="det${i}" hidden></div>
+    </article>`).join('');
+
+  const show = (i, zid, p, btn) => {
+    const d = D.days[i], c = ((d.cells || {})[zid] || {})[p] || {}, z = zones.find(x => x.id === zid) || {};
+    const box = $('det' + i);
+    const open = btn.getAttribute('aria-pressed') === 'true';
+    document.querySelectorAll(`.day[data-i="${i}"] .chip`).forEach(b => b.setAttribute('aria-pressed', 'false'));
+    if (open) { box.hidden = true; return; }
+    btn.setAttribute('aria-pressed', 'true');
+    const rows = [['Limit', c.limit], ['Wind', c.wind], ['Seas', c.seas], ['Swell', c.swell], ['Current', c.current], ['Worst hour', c.worst_hour]]
+      .filter(r => r[1] != null && r[1] !== '');
+    box.innerHTML = `<b>${esc(z.name)} · ${p} · ${short(c.grade || 'UNCHECKED')}</b><dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>` +
+      ((c.flags || []).length ? `<ul style="margin-top:6px">${c.flags.map(f => `<li class="flag">${esc(f)}</li>`).join('')}</ul>` : '');
+    box.hidden = false;
+  };
+  document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => show(+b.closest('.day').dataset.i, b.dataset.z, b.dataset.p, b)));
+
+  // Gate current curve: sinusoid between max/slack events, sunrise to sunset shaded
+  const draws = [];
+  (D.days || []).forEach((d, i) => {
+    const s = $('cur' + i), ev = (d.gate_events || []).map(e => ({ m: mins(e.t) + (e.day || 0) * 1440, v: e.type === 'ebb' ? -Math.abs(e.kt) : e.type === 'flood' ? Math.abs(e.kt) : 0 })).sort((a, b) => a.m - b.m);
+    const draw = () => {
+      const W = s.clientWidth, H = s.clientHeight, top = 16, bot = H - 32, mid = (top + bot) / 2;
+      if (!W || ev.length < 2) { s.innerHTML = `<text x="4" y="${mid}" fill="var(--soft)" font-size="13">Current events not in this run</text>`; return; }
+      const vmax = Math.max(3, ...ev.map(e => Math.abs(e.v)));
+      const x = m => (m / 1440) * W, y = v => mid - (v / vmax) * (mid - top);
+      const pts = [];
+      for (let k = 0; k < ev.length - 1; k++) {
+        const a = ev[k], b = ev[k + 1];
+        for (let t = 0; t <= 1.0001; t += 0.05) pts.push([a.m + (b.m - a.m) * t, a.v + (b.v - a.v) * (1 - Math.cos(Math.PI * t)) / 2]);
+      }
+      const inDay = pts.filter(p => p[0] >= 0 && p[0] <= 1440);
+      const path = inDay.map((p, k) => (k ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('');
+      const sr = mins(d.sunrise), ss = mins(d.sunset);
+      const ticks = (W < 520 ? [6, 12, 18] : [3, 6, 9, 12, 15, 18, 21]).map(h => `<line x1="${x(h * 60)}" x2="${x(h * 60)}" y1="${bot}" y2="${bot + 4}" stroke="var(--rule)"/><text x="${x(h * 60)}" y="${H - 2}" text-anchor="middle" font-size="12" fill="var(--soft)">${h}:00</text>`).join('');
+      const peaks = ev.filter(e => e.v !== 0 && e.m >= 0 && e.m <= 1440).map(e => `<text x="${Math.min(W - 18, Math.max(48, x(e.m)))}" y="${e.v > 0 ? y(e.v) - 4 : y(e.v) + 13}" text-anchor="middle" font-size="12" fill="var(--ink)">${Math.abs(e.v).toFixed(1)}</text>`).join('');
+      s.innerHTML = `<rect x="${x(sr)}" y="${top - 12}" width="${Math.max(0, x(ss) - x(sr))}" height="${bot - top + 12}" fill="var(--shoal)"/>` +
+        `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="var(--rule)"/>` +
+        `<text x="4" y="${top}" font-size="12" fill="var(--soft)">flood</text><text x="4" y="${bot}" font-size="12" fill="var(--soft)">ebb</text>` +
+        `<path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>` + ticks + peaks;
+    };
+    draws.push(draw);
+    const ro = new ResizeObserver(draw); ro.observe(s);
+  });
+
+  const OL = D.outlook || [];
+  $('outlook').innerHTML = OL.length ? `<table><thead><tr><th>Day</th>${zones.map(z => `<th>${esc(z.name.split(/[ (·→]/)[0])}</th>`).join('')}<th>Conf.</th></tr></thead><tbody>${OL.map(o => `<tr><td style="white-space:nowrap">${esc(o.label)}</td>${zones.map(z => { const c = (o.zones || {})[z.id] || {}; return `<td><span class="cl ${esc(c.class)}">${esc(c.class || '–')}</span><br><small>${c.wind_kt != null ? esc(c.wind_kt) + ' kt' : ''}${c.hs_ft != null ? ' · ' + esc(c.hs_ft) + ' ft' : ''}</small></td>`; }).join('')}<td>${esc(o.confidence)}</td></tr>`).join('')}</tbody></table>` : '<p class="meta">No outlook this run.</p>';
+
+  $('oob').innerHTML = zones.filter(z => z.out_of_bounds).map(z => `<li><b>${esc(z.name)}:</b> ${esc(z.out_of_bounds)}</li>`).join('');
+  $('src').innerHTML = `<table><thead><tr><th>Source</th><th>Issued / newest</th><th></th></tr></thead><tbody>${(D.sources || []).map(s => `<tr><td>${esc(s.name)}</td><td style="white-space:nowrap">${esc((s.issued || '').replace('T', ' ').slice(0, 16))}</td><td>${s.stale ? '<span class="st">stale</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
+  $('notes').innerHTML = (D.notes || []).map(n => `<li>${esc(n)}</li>`).join('') || '<li class="meta">None.</li>';
+}
+}
+</script>
+</body>
+</html>
