@@ -10,8 +10,10 @@ Machine-specific values live in `local.json` (git-ignored; never commit it):
 3. `python3 sweep.py --selftest` must pass. If it fails, stop: log it and notify "Boat sweep selftest failed".
 4. `python3 sweep.py` writes `latest.json`. Copy it to `history/YYYY-MM-DD.json` (create the folder).
 5. `python3 build_page.py` writes `out/index.html`.
-6. Publish: `get_artifact` on `local.json`'s slug for the live version, then `publish_files` with
-   `index.html` = `out/index.html`, that slug and that base_version. On a conflict, re-read and retry once.
+6. Publish: `get_artifact` on `local.json`'s slug for the live version, its read mode and its title, then
+   `publish_files` with `index.html` = `out/index.html`, that slug and that base_version. If the read mode is
+   not `owner`, pass it as `shared_live` (and the title as `artifact_title` when it is `public`).
+   On a conflict, re-read and retry once.
 7. **Trip log.** For each line in `trips.md` (git-ignored) with no `numbers:` yet, read
    `history/<that date>.json` and append the matching cell (zone, AM/PM): its grade, limit, wind,
    seas, swell, current and worst hour, as `numbers: ...`. If the felt score (1–5) disagrees with
