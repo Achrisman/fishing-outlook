@@ -87,10 +87,15 @@
     "ids": [
       "46026",
       "46237",
-      "46013"
+      "46013",
+      "46012",
+      "46042",
+      "46236"
     ],
     "spec_ids": [
-      "46237"
+      "46237",
+      "46012",
+      "46236"
     ]
   },
   "coops": {
@@ -104,7 +109,10 @@
     "tides": {
       "9414290": "San Francisco",
       "9415339": "Marshall (Tomales Bay)",
-      "9414863": "Richmond (Chevron pier)"
+      "9414863": "Richmond (Chevron pier)",
+      "9414131": "Pillar Point Harbor",
+      "9413745": "Santa Cruz",
+      "9413450": "Monterey"
     },
     "sf_tide": "9414290"
   },
@@ -176,7 +184,8 @@
         },
         "go_max_ft": 1,
         "caution_max_ft": 2
-      }
+      },
+      "short": "Tomales"
     },
     {
       "id": "sanpablo",
@@ -227,7 +236,8 @@
         },
         "go_max_ft": 1,
         "caution_max_ft": 2
-      }
+      },
+      "short": "San Pablo"
     },
     {
       "id": "central",
@@ -290,7 +300,8 @@
         },
         "go_max_ft": 1,
         "caution_max_ft": 2
-      }
+      },
+      "short": "Central"
     },
     {
       "id": "outside",
@@ -342,8 +353,135 @@
       "following_sea": {
         "westerly_kt": 10,
         "min_ebb_kt": 1.0
-      }
+      },
+      "short": "Outside"
+    },
+    {
+      "id": "hmb",
+      "name": "Half Moon Bay (out of Pillar Point)",
+      "short": "Half Moon Bay",
+      "out_of_bounds": "Mavericks and the reef off Pillar Point (the point's west side, where swell breaks) · the surf line along the beaches",
+      "nws_zone": "PZZ545",
+      "alert_zones": [
+        "PZZ545"
+      ],
+      "wind_point": [
+        37.48,
+        -122.52
+      ],
+      "marine_point": [
+        37.5,
+        -122.55
+      ],
+      "has_seas": true,
+      "tide_station": "9414131",
+      "tide_low_flag_ft": null,
+      "fog": "nogo",
+      "rules": [
+        "wind",
+        "seas",
+        "kit_cap"
+      ],
+      "current_stations": [],
+      "bands": {
+        "wind_go_max": 10,
+        "wind_caution_max": 13,
+        "seas_go_max": 4,
+        "seas_caution_max": 6,
+        "windwave_go_max": 2,
+        "windwave_caution_max": 3,
+        "swell_go_max": 5,
+        "swell_caution_max": 6,
+        "short_swell_ft": 4,
+        "short_swell_period_s": 8
+      },
+      "page_note": "Graded on the open-coast forecast (Point Reyes to Pigeon Point), so it reads high for the water just inside the harbor breakwater. No ebb or bar here; the hazard is breaking swell over the reef by the entrance."
+    },
+    {
+      "id": "santacruz",
+      "name": "Santa Cruz (north Monterey Bay)",
+      "short": "Santa Cruz",
+      "out_of_bounds": "Steamer Lane and the Lighthouse Point reef · the surf line along the beaches",
+      "nws_zone": "PZZ535",
+      "alert_zones": [
+        "PZZ535"
+      ],
+      "wind_point": [
+        36.94,
+        -122.0
+      ],
+      "marine_point": [
+        36.75,
+        -122.0
+      ],
+      "has_seas": true,
+      "tide_station": "9413745",
+      "tide_low_flag_ft": null,
+      "fog": "nogo",
+      "rules": [
+        "wind",
+        "seas",
+        "kit_cap"
+      ],
+      "current_stations": [],
+      "bands": {
+        "wind_go_max": 10,
+        "wind_caution_max": 13,
+        "seas_go_max": 4,
+        "seas_caution_max": 6,
+        "windwave_go_max": 2,
+        "windwave_caution_max": 3,
+        "swell_go_max": 5,
+        "swell_caution_max": 6,
+        "short_swell_ft": 4,
+        "short_swell_period_s": 8
+      },
+      "page_note": "Graded on the whole-bay forecast. The harbor entrance shoals in winter and can break in a big south or west swell; check the harbor's posted entrance conditions before launching.",
+      "model_seas_margin_ft": 1
+    },
+    {
+      "id": "monterey",
+      "name": "Monterey (south Monterey Bay)",
+      "short": "Monterey",
+      "out_of_bounds": "Point Pinos and the rocks west of it · everything outside the bay past Point Pinos",
+      "nws_zone": "PZZ535",
+      "alert_zones": [
+        "PZZ535"
+      ],
+      "wind_point": [
+        36.63,
+        -121.88
+      ],
+      "marine_point": [
+        36.75,
+        -122.0
+      ],
+      "has_seas": true,
+      "tide_station": "9413450",
+      "tide_low_flag_ft": null,
+      "fog": "nogo",
+      "rules": [
+        "wind",
+        "seas",
+        "kit_cap"
+      ],
+      "current_stations": [],
+      "bands": {
+        "wind_go_max": 10,
+        "wind_caution_max": 13,
+        "seas_go_max": 4,
+        "seas_caution_max": 6,
+        "windwave_go_max": 2,
+        "windwave_caution_max": 3,
+        "swell_go_max": 5,
+        "swell_caution_max": 6,
+        "short_swell_ft": 4,
+        "short_swell_period_s": 8
+      },
+      "page_note": "Graded on the whole-bay forecast. The Monterey Peninsula blocks much of a NW swell here, so the seas line can read high in the south bay; a W or S swell is not blocked.",
+      "model_seas_margin_ft": 1
     }
   ],
-  "_readme_chop": "Inside chop is an estimate: fetch-limited SMB/SPM wave formulas (shallow-water form with depth_m) on the governing wind and the open-water distance upwind (fetch_km, by the 8 compass sectors the wind blows FROM). Fetch distances measured roughly off the chart from the named point, 26-1211. Bands go/caution are starting guesses; tune after logged trips."
+  "_readme_chop": "Inside chop is an estimate: fetch-limited SMB/SPM wave formulas (shallow-water form with depth_m) on the governing wind and the open-water distance upwind (fetch_km, by the 8 compass sectors the wind blows FROM). Fetch distances measured roughly off the chart from the named point, 26-1211. Bands go/caution are starting guesses; tune after logged trips.",
+  "_readme_coast": "Half Moon Bay, Santa Cruz and Monterey (added 26-1211) copy the Outside-the-Gate bands and kit cap. No tidal-current rules (no strong tidal current at these harbors). marine_point is the Open-Meteo wave grid point; Santa Cruz and Monterey share the mid-bay cell (36.75 N 122.0 W); ECMWF wave fields are blank that close to shore, so GFS-Wave carries the model side there. model_seas_margin_ft: in Monterey Bay the model cell reads open-ocean swell, so model seas and swell are capped at the NWS PZZ535 seas upper value plus this margin whenever NWS gives seas."
 }

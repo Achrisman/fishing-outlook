@@ -1,6 +1,6 @@
 # Boat conditions sweep
 
-Grades boating conditions for a 17 ft Montauk in four SF Bay Area zones, by half-day (AM = sunrise to 12:00,
+Grades boating conditions for a 17 ft Montauk in seven zones from Tomales Bay to Monterey, by half-day (AM = sunrise to 12:00,
 PM = 12:00 to sunset) for the next 3 days, plus a 4-day outlook. Deterministic, standard library only
 (Python 3.9+; written on 3.14).
 
@@ -10,11 +10,15 @@ PM = 12:00 to sunset) for the next 3 days, plus a 4-day outlook. Deterministic, 
     python3 sweep.py --selftest       # offline unit tests of the grading and parsing logic
 
 All thresholds, station IDs and coordinates are in `config.json`. Set `outside_kit_ready` to `true` (and
-trim `outside_kit_missing`) to lift the CAUTION cap on the outside zone. Bands are starting values, to be
+trim `outside_kit_missing`) to lift the CAUTION cap on the open-coast zones. Bands are starting values, to be
 refit against logged trips.
 
 ## Zones
-Tomales Bay (inside) / San Pablo Bay / Raccoon Strait, Angel Island, Cavallo / Outside the Gate to Bolinas.
+Tomales Bay (inside) / San Pablo Bay / Raccoon Strait, Angel Island, Cavallo / Outside the Gate to Bolinas /
+Half Moon Bay (out of Pillar Point) / Santa Cruz / Monterey. The last three grade like the outside zone
+(wind, seas, wind waves, swell, kit cap) without the Gate current or SF Bar rules; Santa Cruz and Monterey
+share the NWS Monterey Bay zone PZZ535, and their model seas are capped at the NWS seas + 1 ft because the
+model grid cell sits at the bay mouth.
 Out-of-bounds areas (Tomales bar, Potato Patch / Four Fathom Bank, Duxbury Reef, Bolinas Lagoon mouth) are
 fixed notes, never graded.
 

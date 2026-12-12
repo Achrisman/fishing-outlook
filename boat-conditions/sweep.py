@@ -550,19 +550,29 @@ def fetch_all(cfg, now, days):
             D["om_wind"][z["id"]] = None
             D["errors"].append(f"open-meteo wind {z['id']}: {e}")
             src(f"Open-Meteo wind {z['id']}", None, True, url, ok=False)
-    lat, lon = om["marine_point"]
-    q = urllib.parse.urlencode({
-        "latitude": lat, "longitude": lon,
-        "hourly": "wave_height,wind_wave_height,swell_wave_height,swell_wave_period",
-        "forecast_days": 8, "timezone": cfg["tz"], "models": om["wave_models"]})
-    url = f"{om['marine_url']}?{q}"
-    try:
-        D["om_marine"] = json.loads(http_get(url, cfg))["hourly"]
-        src("Open-Meteo marine", now, False, url)
-    except Exception as e:  # noqa: BLE001
-        D["errors"].append(f"open-meteo marine: {e}")
-        src("Open-Meteo marine", None, True, url, ok=False)
+    D["om_marine_pts"] = {}
+    pts = [tuple(om["marine_point"])] + [tuple(z["marine_point"]) for z in cfg["zones"] if z.get("marine_point")]
+    for lat, lon in dict.fromkeys(pts):
+        q = urllib.parse.urlencode({
+            "latitude": lat, "longitude": lon,
+            "hourly": "wave_height,wind_wave_height,swell_wave_height,swell_wave_period",
+            "forecast_days": 8, "timezone": cfg["tz"], "models": om["wave_models"]})
+        url = f"{om['marine_url']}?{q}"
+        try:
+            D["om_marine_pts"][(lat, lon)] = json.loads(http_get(url, cfg))["hourly"]
+            src(f"Open-Meteo marine {lat}, {lon}", now, False, url)
+        except Exception as e:  # noqa: BLE001
+            D["om_marine_pts"][(lat, lon)] = None
+            D["errors"].append(f"open-meteo marine {lat}, {lon}: {e}")
+            src(f"Open-Meteo marine {lat}, {lon}", None, True, url, ok=False)
+    D["om_marine"] = D["om_marine_pts"].get(tuple(om["marine_point"]))
     return D
+
+
+def marine_for(z, cfg, D):
+    """Open-Meteo wave series for zone z (its own marine_point, else the global one)."""
+    pt = tuple(z.get("marine_point") or cfg["open_meteo"]["marine_point"])
+    return (D.get("om_marine_pts") or {}).get(pt, D.get("om_marine"))
 
 
 def parse_ndbc(txt):
@@ -756,10 +766,23 @@ def build_hours(z, cfg, D, w0, w1):
         if mw:
             rec.update(model_hi=mw["spd"], model_dir=mw["dir"], model_gust=mw["gust"])
         if z["has_seas"]:
-            mv = model_waves_at(D["om_marine"], h, conv)
+            mv = model_waves_at(marine_for(z, cfg, D), h, conv)
             if mv:
-                rec["seas_model"] = mv["hs"]
-                rec["windwave_ft"] = mv["ww"]
+                # model waves to 0.1 ft before grading, so 6.04 ft reads and grades as 6 ft
+                r1_ = lambda v: round(v, 1) if v is not None else None
+                rec["seas_model"] = r1_(mv["hs"])
+                rec["windwave_ft"] = r1_(mv["ww"])
+                mv["sw"] = r1_(mv["sw"])
+                cap = z.get("model_seas_margin_ft")
+                if cap is not None and rec["seas_nws"] is not None:
+                    # the model cell sits at the bay mouth and reads open-ocean swell: NWS bay seas govern,
+                    # model may exceed them by at most this margin
+                    lim = rec["seas_nws"] + cap
+                    for k_ in ("seas_model",):
+                        if rec[k_] is not None and rec[k_] > lim:
+                            rec[k_], rec["_seas_capped"] = lim, True
+                    if mv["sw"] is not None and mv["sw"] > lim:
+                        mv["sw"], rec["_seas_capped"] = lim, True
                 if mv["sw"] is not None and (rec["swell_ft"] is None or mv["sw"] > rec["swell_ft"]):
                     rec["swell_ft"], rec["swell_per"], rec["swell_src"] = mv["sw"], mv["swp"], "Open-Meteo"
         hours.append(rec)
@@ -897,7 +920,8 @@ def grade_cell(z, cfg, w0, w1, hours, ctx):
         if "seas" in rules:
             seas = max([x for x in (rec["seas_nws"], rec["seas_model"]) if x is not None], default=None)
             if seas is not None:
-                src = "NWS" if rec["seas_nws"] is not None and seas == rec["seas_nws"] else "model"
+                src = "NWS" if rec["seas_nws"] is not None and seas == rec["seas_nws"] else \
+                    (f"model, capped at NWS+{fnum(z['model_seas_margin_ft'])}" if rec.get("_seas_capped") else "model")
                 if seas > b["seas_caution_max"]:
                     hf.append((2, f"seas {fnum(seas)} ft ({src}) above {fnum(b['seas_caution_max'])} ft", "seas"))
                 elif seas > b["seas_go_max"]:
@@ -1378,14 +1402,15 @@ def build_outlook(cfg, D, d, sr, ss):
             h += timedelta(hours=1)
         hs_am, hs_day, hs_by = [], [], {}
         if z["has_seas"]:
+            zm = marine_for(z, cfg, D)
             h = sr.replace(minute=0)
             while h < ss:
-                mv = model_waves_at(D["om_marine"], h, conv)
+                mv = model_waves_at(zm, h, conv)
                 if mv and mv["hs"] is not None:
                     hs_day.append(mv["hs"])
                     if h < noon:
                         hs_am.append(mv["hs"])
-                for model, ser in om_series(D["om_marine"], "wave_height").items():
+                for model, ser in om_series(zm, "wave_height").items():
                     v = ser.get(h.strftime("%Y-%m-%dT%H:00"))
                     if v is not None:
                         hs_by[model] = max(hs_by.get(model, 0), v * conv["m_to_ft"])
@@ -1466,9 +1491,9 @@ def run(cfg, out_path):
         c["missing"] = {z["id"]: missing}
         if z.get("tide_station") and D["tides"].get(z["tide_station"]):
             c["tide"] = {z["id"]: D["tides"][z["tide_station"]]}
-        if z["has_seas"] and D["bar"] is None:
+        if "bar_seas" in z["rules"] and D["bar"] is None:
             c["extra_flags"] = {z["id"]: ["SF Bar forecast unavailable, bar seas check not applied"]}
-        elif z["has_seas"] and D["bar"] and not any(True for _ in D["bar"]["dates"]):
+        elif "bar_seas" in z["rules"] and D["bar"] and not any(True for _ in D["bar"]["dates"]):
             pass
         zone_ctx[z["id"]] = c
 
@@ -1514,7 +1539,7 @@ def run(cfg, out_path):
                 extra = list(ctx.get("extra_flags", {}).get(z["id"], []))
                 if hours and all(r["model_hi"] is None for r in hours):
                     extra.append("Model wind unavailable, graded on NWS only")
-                if z["has_seas"] and D["bar"] and w0.date() not in D["bar"]["dates"]:
+                if "bar_seas" in z["rules"] and D["bar"] and w0.date() not in D["bar"]["dates"]:
                     extra.append("SF Bar forecast does not cover this date; bar seas check not applied")
                 ctx["extra_flags"] = {z["id"]: extra}
                 if "bar_seas_ebb" in z["rules"]:
@@ -1536,7 +1561,8 @@ def run(cfg, out_path):
     notes.append("SF Bar has no zone id of its own: its forecast is a section of the FZUS56 KMTR text and "
                  "its alerts ride on PZZ545.")
     if not cfg["outside_kit_ready"]:
-        notes.append("Outside zone is capped at CAUTION until outside_kit_ready is true in config.json.")
+        capped = [z["short"] for z in cfg["zones"] if "kit_cap" in z["rules"]]
+        notes.append(f"{', '.join(capped)} capped at CAUTION until outside_kit_ready is true in config.json.")
     notes.extend(buoy_notes(D, cfg))
     for e in D["errors"]:
         notes.append("Source problem: " + e)
@@ -1587,8 +1613,9 @@ def zone_meta(z, cfg):
         lines += [f"Seas: GO ≤ {fnum(b['seas_go_max'])} ft · CAUTION ≤ {fnum(b['seas_caution_max'])} ft",
                   f"Wind waves: GO ≤ {fnum(b['windwave_go_max'])} ft · CAUTION ≤ {fnum(b['windwave_caution_max'])} ft",
                   f"Swell: GO ≤ {fnum(b['swell_go_max'])} ft · CAUTION ≤ {fnum(b['swell_caution_max'])} ft; "
-                  f"windswell ≥ {fnum(b['short_swell_ft'])} ft under {fnum(b['short_swell_period_s'], 0)} s = NO-GO",
-                  f"SF Bar seas: GO ≤ {fnum(b['bar_seas_go_max'])} ft"]
+                  f"windswell ≥ {fnum(b['short_swell_ft'])} ft under {fnum(b['short_swell_period_s'], 0)} s = NO-GO"]
+    if "bar_seas" in z["rules"]:
+        lines.append(f"SF Bar seas: GO ≤ {fnum(b['bar_seas_go_max'])} ft")
     if "chop" in z["rules"]:
         ch = z["chop"]
         lines.append(f"Chop (estimate from wind and fetch): GO ≤ {fnum(ch['go_max_ft'])} ft · CAUTION ≤ "
@@ -1624,7 +1651,10 @@ def zone_meta(z, cfg):
     if z.get("tide_station"):
         src.append(f"tide {co['tides'].get(z['tide_station'], z['tide_station'])}")
     src.append(f"model wind at {z['wind_point'][0]}, {z['wind_point'][1]}")
-    return {"id": z["id"], "name": z["name"], "out_of_bounds": z["out_of_bounds"], "lines": lines,
+    if z["has_seas"]:
+        mp = z.get("marine_point") or cfg["open_meteo"]["marine_point"]
+        src.append(f"model waves at {mp[0]}, {mp[1]}")
+    return {"id": z["id"], "name": z["name"], "short": z.get("short", z["name"]), "out_of_bounds": z["out_of_bounds"], "lines": lines,
             "graded_on": ", ".join(src), "note": z.get("page_note", "")}
 
 
@@ -1732,8 +1762,28 @@ def selftest():
     check("model max governs", c["grade"] == "CAUTION" and "model" in c["limit"], c["limit"])
     c = g("tomales", hrs(8, model=15))
     check("model capped at NWS+3", c["grade"] == "GO" and "capped" in c["limit"], c["limit"])
-    # outside zone edges (kit ready)
+    # coastal harbors: Half Moon Bay, Santa Cruz, Monterey (outside bands, no gate or bar rules)
     kit = ctx(kit_ready=True)
+    for zid in ("hmb", "santacruz", "monterey"):
+        check(f"{zid} 10 GO", g(zid, hrs(10), kit)["grade"] == "GO")
+        check(f"{zid} 13.1 NO-GO", g(zid, hrs(13.1), kit)["grade"] == "NO-GO")
+        check(f"{zid} seas 6.1 NO-GO", g(zid, hrs(5, seas=6.1), kit)["grade"] == "NO-GO")
+        check(f"{zid} swell 5.1 CAUTION", g(zid, hrs(5, sw=5.1, swp=13), kit)["grade"] == "CAUTION")
+        c = g(zid, hrs(5), ctx(kit_ready=False))
+        check(f"{zid} capped at CAUTION without kit", c["grade"] == "CAUTION" and "kit" in c["limit"], c["limit"])
+        c = g(zid, hrs(5), kit)
+        check(f"{zid} has no SF Bar or Gate checks",
+              not any(("Bar" in x["label"] or "Gate" in x["label"]) for x in c["checks"]), str([x["label"] for x in c["checks"]]))
+    hb = {"time": ["2026-12-11T12:00"], "wave_height_m": [3.0], "swell_wave_height_m": [2.5],
+          "swell_wave_period_m": [12], "wind_wave_height_m": [0.2]}
+    Dc = {"nws": {}, "om_wind": {}, "om_marine": None, "om_marine_pts": {(36.75, -122.0): hb}}
+    h1 = build_hours(Z["monterey"], cfg, Dc, d.replace(hour=12), d.replace(hour=13))
+    check("bay model seas uncapped without NWS", abs(h1[0]["seas_model"] - 9.8) < 0.11, str(h1[0]["seas_model"]))
+    c = g("monterey", [{**hrs(5, seas=7)[0], "seas_model": 8.0, "_seas_capped": True}], kit)
+    check("capped bay model seas named in the call", "capped" in c["limit"], c["limit"])
+    Dm = {"om_marine": "global", "om_marine_pts": {(36.75, -122.0): "bay", (37.8, -122.7): "global"}}
+    check("marine series per zone", marine_for(Z["monterey"], cfg, Dm) == "bay" and marine_for(Z["outside"], cfg, Dm) == "global")
+    # outside zone edges (kit ready)
     check("outside 10 GO", g("outside", hrs(10), kit)["grade"] == "GO")
     check("outside 10.1 CAUTION", g("outside", hrs(10.1), kit)["grade"] == "CAUTION")
     check("outside 13 CAUTION", g("outside", hrs(13), kit)["grade"] == "CAUTION")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Montauk conditions</title>
-<meta name="claude:search" content="A daily boating conditions board for a 17 ft open boat on San Francisco Bay and the nearby coast. It grades four areas as go, caution or no-go for each morning and afternoon of the next three days, shows the numbers behind each grade, and draws the Golden Gate tidal current. Styled like a nautical chart with buoy-coloured grades; also a marine forecast, small-boat go/no-go sheet.">
+<meta name="claude:search" content="A daily boating conditions board for a 17 ft open boat on San Francisco Bay and the coast from Bolinas to Monterey. It grades seven areas as go, caution or no-go for each morning and afternoon of the next three days, shows the numbers behind each grade, and draws the Golden Gate tidal current. Styled like a nautical chart with buoy-coloured grades; also a marine forecast, small-boat go/no-go sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
@@ -118,7 +118,7 @@ if (!D) {
 } else {
   $('meta').textContent = 'Updated ' + (D.generated || '').replace('T', ' ').slice(0, 16) + (D.run_status === 'partial' ? ' · partial run, some inputs missing' : '');
   if (!D.outside_kit_ready && (D.outside_kit_missing || []).length)
-    $('kit').innerHTML = '<div class="kit">Outside the Gate is capped at caution until the kit is ready: ' + D.outside_kit_missing.map(esc).join(', ') + '.</div>';
+    $('kit').innerHTML = '<div class="kit">The open-coast spots (Outside the Gate, Half Moon Bay, Santa Cruz, Monterey) are capped at caution until the kit is ready: ' + D.outside_kit_missing.map(esc).join(', ') + '.</div>';
 
   const zones = D.zones || [];
   $('days').innerHTML = (D.days || []).map((d, i) => `
@@ -198,9 +198,10 @@ if (!D) {
   });
 
   const OL = D.outlook || [];
-  $('outlook').innerHTML = OL.length ? `<table><thead><tr><th>Day</th>${zones.map(z => `<th>${esc(z.name.split(/[ (·→]/)[0])}</th>`).join('')}<th>Conf.</th></tr></thead><tbody>${OL.map(o => `<tr><td style="white-space:nowrap">${esc(o.label)}</td>${zones.map(z => { const c = (o.zones || {})[z.id] || {}; return `<td><span class="cl ${esc(c.class)}">${esc(c.class || '–')}</span><br><small>${c.wind_kt != null ? esc(c.wind_kt) + ' kt' : ''}${c.hs_ft != null ? ' · ' + esc(c.hs_ft) + ' ft' : ''}</small></td>`; }).join('')}<td>${esc(o.confidence)}</td></tr>`).join('')}</tbody></table>` : '<p class="meta">No outlook this run.</p>';
+  $('outlook').innerHTML = OL.length ? `<table><thead><tr><th>Day</th>${zones.map(z => `<th>${esc(z.short || z.name.split(/[ (·→]/)[0])}</th>`).join('')}<th>Conf.</th></tr></thead><tbody>${OL.map(o => `<tr><td style="white-space:nowrap">${esc(o.label)}</td>${zones.map(z => { const c = (o.zones || {})[z.id] || {}; return `<td><span class="cl ${esc(c.class)}">${esc(c.class || '–')}</span><br><small>${c.wind_kt != null ? esc(c.wind_kt) + ' kt' : ''}${c.hs_ft != null ? ' · ' + esc(c.hs_ft) + ' ft' : ''}</small></td>`; }).join('')}<td>${esc(o.confidence)}</td></tr>`).join('')}</tbody></table>` : '<p class="meta">No outlook this run.</p>';
 
   $('spots').innerHTML = zones.map(z => `<div class="spot"><h3>${esc(z.name)}</h3><ul>${(z.lines || []).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` +
+    (z.note ? `<p style="margin:8px 0 0">${esc(z.note)}</p>` : '') +
     (z.out_of_bounds ? `<p class="flag" style="margin:8px 0 0">Out of bounds: ${esc(z.out_of_bounds)}</p>` : '') +
     (z.graded_on ? `<div class="meta">Graded on ${esc(z.graded_on)}</div>` : '') + `</div>`).join('');
   $('src').innerHTML = `<table><thead><tr><th>Source</th><th>Issued / newest</th><th></th></tr></thead><tbody>${(D.sources || []).map(s => `<tr><td>${esc(s.name)}</td><td style="white-space:nowrap">${esc((s.issued || '').replace('T', ' ').slice(0, 16))}</td><td>${s.stale ? '<span class="st">stale</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
