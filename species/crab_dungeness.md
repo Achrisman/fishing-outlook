@@ -1,12 +1,12 @@
 # DUNGENESS CRAB (hoop nets + snares)
 
-last_updated: 2026-11-25
+last_updated: 2026-12-19
 data_basis: regs verified live 2026-11-10 (CDFW news release 2026-10-30 + 14 CCR 29.85); programs and thresholds seeded per Alex 2026-11-10; first calibration session 2026-11-21 (Tomales inside-bay, Alex first-person + Navionics GPX, logged 11-25)
 confidence: regs HIGH (volatile — trap restriction reassessed mid-Dec); thresholds GUESS; inside-bay hoop program PRODUCES (own data, N=1 session)
 
 ## Regs check (every session) — CRITICAL, in-season changes likely
 - Season (our counties — Sonoma/Marin/SF/San Mateo): first Saturday in Nov → Jun 30. 2026-27 opened Nov 7.
-- CURRENT RESTRICTION (until at least 2027-01-01, CDFW risk assessment mid-Dec): recreational crab TRAPS prohibited, OR border → Pt Conception (Zones 1-5). HOOP NETS + CRAB SNARES EXEMPT. Hoop nets must be serviced every 2 hours, never left unattended longer.
+- CURRENT RESTRICTION — RESOLVED 2026-12-18 (CDFW mid-Dec risk-assessment decision, release quoted in Lost Coast Outpost 2026-12-18 12:55p): recreational crab TRAP restriction LIFTS Jan 2, 2027 at 8:01 a.m., OR border → Pt Conception (Zones 1-5). Until then traps remain prohibited; HOOP NETS + CRAB SNARES EXEMPT (unchanged). Hoop nets must be serviced every 2 hours, never left unattended longer. Commercial: Zones 4-5 open Jan 5 (presoak Jan 2), Zone 3 and Zones 1-2 delayed to Jan 15 (domoic acid pending). Next risk assessment mid-Jan 2027.
 - Bag 10, min 5¾" (shortest distance across shell in front of/excluding lateral spines). Measure at the surface, release undersize immediately.
 - HARD EXCLUSION: no Dungeness take/possession from SF Bay or San Pablo Bay (GG Bridge → Carquinez, incl. tidal sloughs). Crab programs are COASTAL ONLY — they pair with the HMB/Tomales/Bodega runs, never the bay board.
 - Rock crab alternate (bay-legal): year-round, limit 35, min 4" (no min in districts 8-9) — the pier/bay fallback when Dungeness is out of reach.
